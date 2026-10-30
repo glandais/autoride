@@ -1791,3 +1791,85 @@ L-117 holds on the iPhone: nine pocketed phantoms on 21/10 10:07 → 15:09, none
 Device verification outstanding: the next pocketed commute on the Pixel should show `pwr {la:"high"}`,
 fixes at ≤ 50 m during the ride, and a kept trip. Watch the Pixel's drain against §15's L-118: the
 gate's open time now costs GNSS on Android too.
+
+## 17. Field findings — 2026-10-25 → 10-30, five days on 1.0.0+22, no bicycle
+
+**Source**: one verbose audit log, `autoride-audit-20261030-1200.ndjson.gz`, iPhone 14,3 / iOS 27.0.1,
+**1.0.0+22**, 1 152 569 lines covering **25/10 00:14 → 30/10 12:00** local (CET; the start is cut by
+retention, 54 `aud purge` on `bytes`). A week of driving and walking: CoreMotion reads `bike` on
+none of the recordings.
+
+| | |
+|---|---|
+| Trips started | **47** (745 → 791) |
+| Drives, kept | **11** — nine badged (756, 758, 762, 763, 764, 767, 769, 774, 791), **770 and 771 not** (L-122) |
+| Walks, kept as rides | **11** — 757, 761, 776, 777, 778, 780, 781, 784, 785, 786, 787 (L-121) |
+| Discarded | **25** — `still` / `pts` / `dur`, 21 of them ended by `prog` at 420 s |
+
+### What held
+
+**L-117 holds.** 21 `prog fire`, `cfx` 0 on twenty and 1 on one; no phantom was kept.
+
+**T046 relaunch, and it caught a drive.** The process went quiet after 16:32 on 28/10;
+`bootstrap {lr:"background"}` at 18:04:42 on a visit departure, and trip 770 was back-dated to
+18:04:41 — the departure itself. No `app detached` before it.
+
+**The badge, on every live ending**: the six long drives (37, 82, 89, 70, 88, 179 km) and three
+town drives, share 38-98 %. The 89 `ios err` are all `kCLErrorDomain error 0`
+(`kCLErrorLocationUnknown`, transient). No `err`.
+
+### High
+
+| ID | Dim | Where | Finding | Status | Evidence |
+|---|---|---|---|---|---|
+| L-121 | pipeline | `trip.dart` `discardReason` — the displacement branch | **A walk that ends 100 m from where it began is kept as a ride. The displacement branch keeps anything with `net` ≥ `k.minTripNet`, whatever its pace, and the same displacement disarms `prog` — so these walks ran 3-43 min and reached History** | **Fixed 2026-10-30** (this change) | Eleven on 27-29/10: `net` 116-886 m, `avg` 1.0-3.5 km/h, CoreMotion `walk` 21-50 %, `bike` ≤ 3 %. Measured fixes (`sp` > 0, `ac` ≤ `k.spAcc`) at or above `k.cycMin`: **0 on seven, 1-8 on four** (778 and 787 hold a short car hop, max 55-56 km/h). L-103 closed the speed branch; this is the other one. Replayed over the seven exported logs (361 recordings, 90 kept, 2026-09-29 → 10-30, iPhone and Pixel): the rule "at least 5 measured fixes, fewer than half at `k.cycMin`" — i.e. a measured **median** under 8 km/h — flips **20 kept recordings, every one a walk** (median 1.6-4.7 km/h; nine from 1.0.0+19/20 predate CoreMotion and match the same shape), and no ride: the lowest share on a kept ride is **0.65** (439, 85/130, median 20.2 km/h). It abstains where no speed is measured, so a provider reporting 0 throughout (L-088) cannot lose a ride to it. |
+
+### Medium
+
+| ID | Dim | Where | Finding | Status | Evidence |
+|---|---|---|---|---|---|
+| L-122 | recording | `trip_recorder_service.dart` `_replayPriorLocations` | **The back-dated prefix never reached `VehicleSpeedWatch`. A drive confirmed only once the car had parked carries all its speed evidence in the prefix, and reached History unbadged** | **Fixed 2026-10-30** (this change) | Trip 770 (28/10 18:11:58, back-dated to 18:04:41): the whole 2 805 m drive is the prefix (`bdate.m` 2 804.952 = `dist`), 30 of its 82 measured fixes at or above 35 km/h, and the ending reads `vfx`/`vmf` **0/0**; after it `prog` fired with `net` 0. Trip 771: 552 of 618 m in the prefix, 10 of 18 fast, `vfx`/`vmf` 0/1. Both would be flagged at `k.vehShare`. The replay called `_recordLocation` and not `_watchForVehicle`. **Fix**: the replay feeds the watch. The prefix went through the coordinator's `GpsSpeedEstimator`, so `LocationData` now carries `speedDerived` (set by the estimator) and the watch ignores a derived speed, which it had been protected from only by the recorder's own subscription seeing raw fixes. |
+| L-118 | battery | (§15) | **Unchanged**: the GPS gate is open **15.9 h outside any recording** over 5.5 days, 89 wake-ups a day, median 55 s, p90 233 s, max 22 min — 2.9 h a day, as in §15 | **Open** | Battery between charges: 1.6-3.0 %/h on quiet days, ~6 %/h on 29/10 (the eleven walks), 11-12 %/h during drive 767. Verbose file: an upper bound. |
+
+### Low
+
+| ID | Dim | Where | Finding | Status | Evidence |
+|---|---|---|---|---|---|
+| L-123 | platform | iOS launch | **Two relaunches that are neither a user open nor a background relaunch as T046 defines one** | **Open** (note) | 25/10 20:53:20 and 26/10 02:03:07: heartbeats intact to within a minute, no `app detached`, a launch `hdr` with `bootstrap {lr:"user", st:"inactive", sc:1}`, then `resumed → inactive → hidden → paused` inside 2 s. Not the user (02:03, phone at rest). Consistent with an iOS prewarm, not provable from the log. No coverage lost. |
+
+### Remediation (2026-10-30) — L-122
+
+- `LocationData.speedDerived` (`@Default(false)`), set by `GpsSpeedEstimator.refine` on a
+  substituted speed; `VehicleSpeedWatch.add` ignores it.
+- `TripRecorderService._replayPriorLocations` feeds every prefixed fix to the watch before the
+  recording filters, as `_handleLocationUpdate` does for a live one.
+
+Gates: `./check.sh` green — analyze clean, **840 tests** (+4: a drive confirmed after it parked is
+flagged from its prefix, a derived prefix speed is not evidence, the watch ignores a derived speed,
+the estimator marks only the speed it derived). The prefix test fails without the replay line.
+
+### Remediation (2026-10-30) — L-121
+
+Maintainer decision, the same day: a recording at walking pace is **deleted**, as `still` is. This
+is not the vehicle avenue T053 closed (L-106) — a town car and a sporting rider overlap on every
+speed statistic, while walking pace is a third of the slowest ride's measured median.
+
+- `Trip.discardReason` gains a fifth arm, `slow`, asked before displacement: at least
+  `AppConstants.minTripMeasuredFixes` (5) measured fixes, and fewer than
+  `AppConstants.minTripCyclingShare` (0.5) of them at `cyclingSpeedMin`. Both counts are required
+  parameters, like `netDisplacementMeters`.
+- `VehicleSpeedWatch.cyclingFixes` supplies the count, over the whole recording — prefix included
+  since L-122 — and recovery reads it off the persisted points, so a walk killed mid-recording is
+  judged the same way.
+- `trip` endings carry `cfx`; the header carries `k.minTripMf` and `k.minTripCyc`; the stop
+  snackbar says "walking pace" on a `slow` discard (from `recorder.lastDiscardReason`).
+- **`prog` is deliberately unchanged.** The same test at 420 s, replayed over the corpus, fires on
+  six real rides (562, 599, 609, 630, 633, 680) whose first seven minutes were walked or slow, and
+  a fire there would hand the truncated ride to the `slow` arm. So the walks are deleted at their
+  ending but still run to it: the battery cost of a long walk (29/10, ~6 %/h) is not recovered.
+
+Gates: `./check.sh` green — analyze clean, **844 tests** (+4: a walk that went somewhere is deleted
+as `slow`, a walk with no measured speed is left to displacement, the arm's minimum and its half
+boundary, a walk killed mid-recording is deleted as `slow` by recovery). Device verification
+outstanding: the next walk on 1.0.0+23 should end `trip {a:"discard", why:"slow"}` with `cfx` well
+under half of `vmf`, and no ride should.
