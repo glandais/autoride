@@ -17,6 +17,15 @@ sealed class LocationData with _$LocationData {
     required double speed, // m/s
     required double heading,
     required DateTime timestamp,
+
+    /// Whether [speed] was derived from the displacement since the previous
+    /// fix by `GpsSpeedEstimator` (T048) rather than measured by the provider.
+    ///
+    /// The detectors read both alike, but a derived speed inherits the
+    /// accuracy of the pair it came from, and evidence that must rest on a
+    /// measurement — `VehicleSpeedWatch` — has to tell them apart even after
+    /// the fix has been buffered and handed on (L-122).
+    @Default(false) bool speedDerived,
   }) = _LocationData;
 
   factory LocationData.fromPosition(Position position) {

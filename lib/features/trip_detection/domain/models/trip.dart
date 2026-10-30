@@ -165,7 +165,7 @@ extension TripExtensions on Trip {
   /// audit's `trip {a:"discard", why}` carries: a discard the log cannot
   /// explain is a bug report nobody can answer.
   ///
-  /// Four arms, and they reject different things:
+  /// Five arms, and they reject different things:
   ///
   /// * `dur` — shorter than [AppConstants.minTripDurationSeconds]: a false
   ///   start (a bump, a mis-tap on the manual start button);
@@ -182,8 +182,16 @@ extension TripExtensions on Trip {
   ///   kitchen run wrote 183 m over 930 s at 2.5 km/h from nine points inside a
   ///   ~40 m square, and 68 m over 617 s at 1.4 km/h. Both cleared the first two
   ///   arms comfortably; nothing asked whether the ride had moved.
+  /// * `slow` — it went somewhere, at walking pace (L-121): at least
+  ///   [AppConstants.minTripMeasuredFixes] fixes carried a measured speed, and
+  ///   fewer than [AppConstants.minTripCyclingShare] of them reached
+  ///   [AppConstants.cyclingSpeedMin]. The displacement arm below keeps
+  ///   anything that ended 100 m away, and on 2026-10-27 → 10-29 eleven walks
+  ///   did — 116-886 m net at 1.0-3.5 km/h. Asked before displacement for that
+  ///   reason, and abstaining below the fix minimum so a provider that
+  ///   measures nothing (L-088) cannot cost a ride.
   ///
-  /// The third arm is an **OR** of net displacement and average speed, and it
+  /// The last arm is an **OR** of net displacement and average speed, and it
   /// needs to be: a loop ride comes home with a net displacement of zero, and a
   /// ride recorded through a tunnel or a long red light averages low. A false
   /// start fails both — that is exactly what makes it one.
@@ -204,8 +212,10 @@ extension TripExtensions on Trip {
   /// straight 800 m ride to the bakery is kept on `net` and never reaches it.
   ///
   /// [netDisplacementMeters] is the straight-line distance from the first kept
-  /// route point to the last, and is required rather than optional so a new
-  /// call site cannot silently skip the arm.
+  /// route point to the last; [measuredFixes] and [cyclingFixes] are
+  /// `VehicleSpeedWatch`'s counts over the whole recording. All three are
+  /// required rather than optional so a new call site cannot silently skip an
+  /// arm.
   ///
   /// **There is no `vehicle` arm (T053, L-106).** T051 added one and 2026-09-09
   /// deleted 71.8 km of real sporting rides with it — the drive it was
@@ -216,9 +226,15 @@ extension TripExtensions on Trip {
   String? discardReason(
     int routePointCount, {
     required double netDisplacementMeters,
+    required int measuredFixes,
+    required int cyclingFixes,
   }) {
     if (duration < AppConstants.minTripDurationSeconds) return 'dur';
     if (routePointCount < AppConstants.minTripRoutePoints) return 'pts';
+    if (measuredFixes >= AppConstants.minTripMeasuredFixes &&
+        cyclingFixes < measuredFixes * AppConstants.minTripCyclingShare) {
+      return 'slow';
+    }
     if (netDisplacementMeters >= AppConstants.minTripNetDisplacementMeters) {
       return null;
     }
@@ -234,10 +250,14 @@ extension TripExtensions on Trip {
   bool isRideWorthKeeping(
     int routePointCount, {
     required double netDisplacementMeters,
+    required int measuredFixes,
+    required int cyclingFixes,
   }) =>
       discardReason(
         routePointCount,
         netDisplacementMeters: netDisplacementMeters,
+        measuredFixes: measuredFixes,
+        cyclingFixes: cyclingFixes,
       ) ==
       null;
 

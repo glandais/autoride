@@ -992,7 +992,12 @@ void main() {
       expect(finalTrip.status, TripStatus.discarded);
       expect(fakeRepository.deletedTripIds, equals([1]));
       expect(
-        finalTrip.discardReason(2, netDisplacementMeters: 22.2),
+        finalTrip.discardReason(
+          2,
+          netDisplacementMeters: 22.2,
+          measuredFixes: 0,
+          cyclingFixes: 0,
+        ),
         equals('still'),
       );
     });
@@ -1046,13 +1051,23 @@ void main() {
         expect(
           walk
               .copyWith(distance: 545, duration: 301, avgSpeed: 6.51)
-              .discardReason(9, netDisplacementMeters: 52),
+              .discardReason(
+                9,
+                netDisplacementMeters: 52,
+                measuredFixes: 0,
+                cyclingFixes: 0,
+              ),
           equals('still'),
         );
         expect(
           walk
               .copyWith(distance: 219, duration: 197, avgSpeed: 4.01)
-              .discardReason(8, netDisplacementMeters: 45),
+              .discardReason(
+                8,
+                netDisplacementMeters: 45,
+                measuredFixes: 0,
+                cyclingFixes: 0,
+              ),
           equals('still'),
         );
 
@@ -1061,7 +1076,12 @@ void main() {
         expect(
           walk
               .copyWith(distance: 2600, duration: 660, avgSpeed: 14.2)
-              .discardReason(60, netDisplacementMeters: 12),
+              .discardReason(
+                60,
+                netDisplacementMeters: 12,
+                measuredFixes: 0,
+                cyclingFixes: 0,
+              ),
           isNull,
         );
       },
@@ -1079,7 +1099,12 @@ void main() {
         expect(
           ride
               .copyWith(distance: 800, duration: 240, avgSpeed: 12.0)
-              .discardReason(20, netDisplacementMeters: 780),
+              .discardReason(
+                20,
+                netDisplacementMeters: 780,
+                measuredFixes: 0,
+                cyclingFixes: 0,
+              ),
           isNull,
         );
       },
@@ -1092,14 +1117,101 @@ void main() {
       // `dur`, `pts` and `still` are three different failures and only the
       // third is invisible in the numbers the line already carries.
       final still = await longRecording(recorder, fixes: [_fix(0), _fix(2)]);
-      expect(still.discardReason(2, netDisplacementMeters: 22.2), 'still');
-      expect(still.discardReason(1, netDisplacementMeters: 22.2), 'pts');
+      expect(
+        still.discardReason(
+          2,
+          netDisplacementMeters: 22.2,
+          measuredFixes: 0,
+          cyclingFixes: 0,
+        ),
+        'still',
+      );
+      expect(
+        still.discardReason(
+          1,
+          netDisplacementMeters: 22.2,
+          measuredFixes: 0,
+          cyclingFixes: 0,
+        ),
+        'pts',
+      );
       expect(
         still
             .copyWith(duration: 10)
-            .discardReason(2, netDisplacementMeters: 500),
+            .discardReason(
+              2,
+              netDisplacementMeters: 500,
+              measuredFixes: 0,
+              cyclingFixes: 0,
+            ),
         'dur',
       );
+    });
+  });
+
+  group('TripRecorderService - a walk is not a ride (L-121)', () {
+    Future<Trip> longRecording(
+      TripRecorderService recorder, {
+      required List<LocationData> fixes,
+    }) async {
+      fakeRepository.backdateStartBy = const Duration(minutes: 11);
+      await startTrip(recorder, confidenceScore: 0.9);
+      for (final fix in fixes) {
+        await pushFix(fix);
+      }
+      return (await recorder.stopRecording())!;
+    }
+
+    test('a walk that went somewhere is deleted as slow', () async {
+      // 2026-10-27, trip 757: 1 064 m with a 231 m net displacement at
+      // 2.7 km/h, 67 measured fixes and not one at cycling speed. The
+      // displacement arm kept it as a ride.
+      final recorder = await readRecorder();
+      final walk = await longRecording(
+        recorder,
+        fixes: [for (var i = 0; i < 12; i++) _fix(i * 3, speed: 1.1)],
+      );
+
+      expect(walk.status, TripStatus.discarded);
+      expect(recorder.lastDiscardReason, 'slow');
+      expect(fakeRepository.deletedTripIds, equals([1]));
+    });
+
+    test('a walk with no measured speed is not judged on its pace', () async {
+      // A provider that reports 0 throughout (L-088) measures nothing, and
+      // nothing is not walking pace: the arm abstains and displacement
+      // answers, as it did before L-121.
+      final recorder = await readRecorder();
+      final walk = await longRecording(
+        recorder,
+        fixes: [for (var i = 0; i < 12; i++) _fix(i * 3, speed: 0.0)],
+      );
+
+      expect(recorder.lastDiscardReason, isNull);
+      expect(walk.status, TripStatus.completed);
+    });
+
+    test('the pace arm needs enough fixes, and half of them', () async {
+      final recorder = await readRecorder();
+      final trip = await longRecording(recorder, fixes: [_fix(0), _fix(2)]);
+      final walked = trip.copyWith(distance: 1064, duration: 1442);
+
+      String? reason(int measured, int cycling) => walked.discardReason(
+        60,
+        netDisplacementMeters: 231,
+        measuredFixes: measured,
+        cyclingFixes: cycling,
+      );
+
+      expect(reason(67, 0), 'slow');
+      // Under the minimum, a share is a coin toss: the arm abstains.
+      expect(reason(AppConstants.minTripMeasuredFixes - 1, 0), isNull);
+      // Exactly half at cycling speed is a ride; one fewer is not.
+      expect(reason(6, 3), isNull);
+      expect(reason(6, 2), 'slow');
+      // The lowest share on a kept ride of the corpus: trip 439, a loop at a
+      // 20.2 km/h measured median, 85 of 130.
+      expect(reason(130, 85), isNull);
     });
   });
 
@@ -1245,6 +1357,46 @@ void main() {
       expect(finalTrip.status, TripStatus.completed);
       expect(recorder.lastDiscardReason, isNull);
     });
+
+    test('a drive confirmed after it parked is flagged from its prefix '
+        '(L-122)', () async {
+      // 2026-10-28 18:04: trip 770 was confirmed only once the car had parked,
+      // and the whole 2.8 km drive lay in the back-dated prefix — 30 of its 82
+      // measured fixes at or above 35 km/h. The replay recorded the distance
+      // and never showed those fixes to the watch, so the drive reached
+      // History unbadged, `vfx`/`vmf` 0/0.
+      final recorder = await readRecorder();
+      await startTrip(
+        recorder,
+        confidenceScore: 0.9,
+        priorLocations: [
+          for (var i = 0; i < 8; i++) carFix(i, i.isEven ? 48.0 : 31.0),
+        ],
+      );
+
+      final finalTrip = (await recorder.stopRecording())!;
+      expect(finalTrip.status, TripStatus.completed);
+      expect(finalTrip.suspectedVehicle, isTrue);
+    });
+
+    test('a derived speed in the prefix is not evidence (L-122)', () async {
+      // The prefix went through the coordinator's GpsSpeedEstimator, the live
+      // fixes did not. A derived speed inherits its pair's accuracy, and must
+      // not vote here any more than it did before the replay fed the watch.
+      final recorder = await readRecorder();
+      await startTrip(
+        recorder,
+        confidenceScore: 0.9,
+        priorLocations: [
+          for (var i = 0; i < 8; i++)
+            carFix(i, 48.0).copyWith(speedDerived: true),
+        ],
+      );
+
+      final finalTrip = (await recorder.stopRecording())!;
+      expect(finalTrip.status, TripStatus.completed);
+      expect(finalTrip.suspectedVehicle, isFalse);
+    });
   });
 
   group('TripRecorderService - short trips are discarded (L-068)', () {
@@ -1261,7 +1413,12 @@ void main() {
         expect(fakeRepository.updatedTrips, isEmpty);
         expect(finalTrip.status, TripStatus.discarded);
         expect(
-          finalTrip.isRideWorthKeeping(0, netDisplacementMeters: 0),
+          finalTrip.isRideWorthKeeping(
+            0,
+            netDisplacementMeters: 0,
+            measuredFixes: 0,
+            cyclingFixes: 0,
+          ),
           isFalse,
         );
       },

@@ -173,9 +173,8 @@ class _TripTrackingScreenState extends ConsumerState<TripTrackingScreen> {
 
     if (confirmed == true && mounted) {
       // Stop recording
-      final finalTrip = await ref
-          .read(tripRecorderServiceProvider.notifier)
-          .stopRecording();
+      final recorder = ref.read(tripRecorderServiceProvider.notifier);
+      final finalTrip = await recorder.stopRecording();
 
       if (mounted) {
         // A recording the stop path threw away is deleted outright, and the
@@ -186,9 +185,13 @@ class _TripTrackingScreenState extends ConsumerState<TripTrackingScreen> {
         // route point is no record of anything, L-081); doing it in silence
         // after an explicit stop is not.
         if (finalTrip?.status == TripStatus.discarded) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(_discardReason(finalTrip!))));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                _discardReason(finalTrip!, recorder.lastDiscardReason),
+              ),
+            ),
+          );
         }
 
         // Navigate back to home/history
@@ -202,16 +205,21 @@ class _TripTrackingScreenState extends ConsumerState<TripTrackingScreen> {
 
   /// Why [trip] was not kept, in the user's terms.
   ///
-  /// The three rules of `Trip.discardReason` fail for different reasons and a
+  /// The rules of `Trip.discardReason` fail for different reasons and a
   /// single "not saved" would be useless: one is "you barely started", one is
-  /// "we never got a position", and one is "the phone never went anywhere".
+  /// "we never got a position", one is "the phone never went anywhere", and
+  /// one is "that was a walk".
   ///
-  /// The trip carries no reason of its own — the rule is re-asked here on what
-  /// the finalized row holds. `still` is the default rather than a test,
-  /// because the point count is not on the model: reaching this method at all
-  /// means the recorder discarded the recording, and the other two arms are
-  /// the ones this screen can actually check.
-  String _discardReason(Trip trip) {
+  /// The trip carries no reason of its own. `slow` is taken from the recorder,
+  /// which is the only place its speed evidence lives (L-121); the rest is
+  /// re-asked here on what the finalized row holds. `still` is the default
+  /// rather than a test, because the point count is not on the model: reaching
+  /// this method at all means the recorder discarded the recording, and the
+  /// other two arms are the ones this screen can actually check.
+  String _discardReason(Trip trip, String? reason) {
+    if (reason == 'slow') {
+      return 'Trip not saved: it moved at walking pace — a walk, not a ride.';
+    }
     if (trip.duration < AppConstants.minTripDurationSeconds) {
       return 'Trip not saved: shorter than '
           '${AppConstants.minTripDurationSeconds} seconds.';

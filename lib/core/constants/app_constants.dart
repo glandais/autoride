@@ -685,6 +685,37 @@ class AppConstants {
   // being trusted.
   static const double minTripLoopDistanceMeters = 1000.0;
 
+  // Measured fixes a recording needs before its pace may refuse it (L-121).
+  //
+  // The pace arm of the discard rule reads a share, and a share of two fixes
+  // is a coin toss. Below this the arm abstains — which is also what keeps it
+  // from ever deleting a ride on a provider that reports no speed at all
+  // (L-088): no measurement is not a measurement of walking. The smallest
+  // walk kept on 2026-10-29 carried 6.
+  static const int minTripMeasuredFixes = 5;
+
+  // Share of a recording's measured fixes that must reach `cyclingSpeedMin`
+  // for it to be kept as a ride (L-121). Below it, the recording moved at
+  // walking pace — its measured *median* is under 8 km/h.
+  //
+  // The displacement arm keeps anything that ended 100 m from where it began,
+  // whatever its pace, and on 2026-10-27 → 10-29 eleven walks did: `net`
+  // 116-886 m at 1.0-3.5 km/h, 0-8 measured fixes at cycling speed. Replayed
+  // over seven logs (2026-09-29 → 10-30, 361 recordings, 90 kept), the rule
+  // turns 20 kept recordings into discards, every one a walk with a measured
+  // median of 1.6-4.7 km/h, and no ride: the lowest share on a kept ride is
+  // 0.65, a loop at a 20.2 km/h median.
+  //
+  // Read over the **whole** recording, prefix included, and only at its end.
+  // The same test at the no-progress deadline's 420 s would have cut six real
+  // rides — a departure is often walked or slow — so `prog` does not use it.
+  //
+  // Measured speeds only, as in `VehicleSpeedWatch`: a derived one inherits the
+  // accuracy of its pair. This is not the closed vehicle avenue (T053, L-106)
+  // reopened: walking pace is a third of the slowest ride's median, where a
+  // town car and a sporting rider overlap on every speed statistic.
+  static const double minTripCyclingShare = 0.5;
+
   // How long a recording may run without evidence of cycling before it is
   // ended (T052, L-103, L-105).
   //

@@ -215,6 +215,21 @@ void main() {
       expect(watch.looksLikeVehicle, isFalse);
     });
 
+    test('a derived speed is not evidence, however fast (L-122)', () {
+      // What the pre-trip prefix carries when the provider reported 0 and
+      // GpsSpeedEstimator filled the gap from two positions.
+      final watch = VehicleSpeedWatch();
+
+      for (var i = 0; i < 10; i++) {
+        watch.add(
+          _fix(speedKmh: 50.0, atSeconds: i * 5).copyWith(speedDerived: true),
+        );
+      }
+
+      expect(watch.measuredFixes, 0);
+      expect(watch.looksLikeVehicle, isFalse);
+    });
+
     test('one artefact in a long ride is not a vehicle', () {
       final watch = VehicleSpeedWatch();
 

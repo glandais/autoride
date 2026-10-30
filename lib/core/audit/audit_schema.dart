@@ -104,6 +104,10 @@ abstract final class AuditSchema {
     // The distance the speed arm of the discard rule needs before it may keep a
     // recording whose displacement failed (T052, L-103).
     'minTripLoop': AppConstants.minTripLoopDistanceMeters,
+    // The pace arm of the discard rule (L-121): measured fixes it needs before
+    // it may decide, and the share of them that must reach `cycMin`.
+    'minTripMf': AppConstants.minTripMeasuredFixes,
+    'minTripCyc': AppConstants.minTripCyclingShare,
     // The no-progress deadline (T052, L-103), in seconds.
     'noProg': AppConstants.noProgressStopTimeout.inSeconds,
     // Measured cycling-speed fixes it takes to stand the deadline aside (L-117).

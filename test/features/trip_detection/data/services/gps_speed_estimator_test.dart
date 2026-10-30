@@ -55,6 +55,22 @@ void main() {
       );
     });
 
+    test('marks the speed it derived, and only that one (L-122)', () {
+      final estimator = GpsSpeedEstimator();
+
+      final first = estimator.refineNormal(_fix(atSeconds: 0));
+      final derived = estimator.refineNormal(
+        _fix(atSeconds: 7, northMetres: 61),
+      );
+      final measured = estimator.refineNormal(
+        _fix(atSeconds: 14, northMetres: 122, speed: 8.0),
+      );
+
+      expect(first.speedDerived, isFalse);
+      expect(derived.speedDerived, isTrue);
+      expect(measured.speedDerived, isFalse);
+    });
+
     test('leaves a provider-reported speed alone', () {
       final estimator = GpsSpeedEstimator();
 

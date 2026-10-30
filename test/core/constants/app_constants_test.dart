@@ -101,7 +101,15 @@ void main() {
         suspectedVehicle: true,
       );
 
-      expect(fast.discardReason(6530, netDisplacementMeters: 12000), isNull);
+      expect(
+        fast.discardReason(
+          6530,
+          netDisplacementMeters: 12000,
+          measuredFixes: 0,
+          cyclingFixes: 0,
+        ),
+        isNull,
+      );
       expect(fast.suspectedVehicle, isTrue);
     });
 

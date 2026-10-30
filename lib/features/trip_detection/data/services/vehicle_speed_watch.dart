@@ -48,6 +48,7 @@ import '../../../../core/constants/app_constants.dart';
 class VehicleSpeedWatch {
   int _measured = 0;
   int _above = 0;
+  int _cycling = 0;
 
   /// Fixes that carried a believable measured speed, over the whole recording.
   /// Reported as `vmf` on every trip ending.
@@ -57,16 +58,32 @@ class VehicleSpeedWatch {
   /// Reported as `vfx` on every trip ending.
   int get vehicleFixes => _above;
 
+  /// How many of those reached [AppConstants.cyclingSpeedMin]. Reported as
+  /// `cfx` on every trip ending.
+  ///
+  /// The other end of the same evidence, and the one count here that **does**
+  /// decide something: with [measuredFixes] it is the pace arm of
+  /// `Trip.discardReason`, which refuses a recording made at walking pace
+  /// (L-121). Walking pace is a third of the slowest ride's measured median;
+  /// the vehicle line is not separable at all, which is why [looksLikeVehicle]
+  /// stays a badge.
+  int get cyclingFixes => _cycling;
+
   /// Offer [fix] to the watch. Fixes with no believable measured speed are not
   /// evidence either way and are ignored, not counted as slow.
+  ///
+  /// A derived speed is ignored the same way. The recorder's own subscription
+  /// only ever sees provider fixes, but the pre-trip prefix it replays went
+  /// through the coordinator's `GpsSpeedEstimator` (L-122).
   void add(LocationData fix) {
-    if (!fix.hasReportedSpeed) return;
+    if (!fix.hasReportedSpeed || fix.speedDerived) return;
     if (!fix.accuracy.isFinite ||
         fix.accuracy > AppConstants.speedTrustMaxAccuracyMeters) {
       return;
     }
 
     _measured++;
+    if (fix.speedKmh >= AppConstants.cyclingSpeedMin) _cycling++;
     if (fix.speedKmh >= AppConstants.vehicleSpeedKmh) _above++;
   }
 
@@ -87,5 +104,6 @@ class VehicleSpeedWatch {
   void reset() {
     _measured = 0;
     _above = 0;
+    _cycling = 0;
   }
 }

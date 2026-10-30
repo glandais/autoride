@@ -294,6 +294,22 @@ void main() {
       expect(sink.fieldsOf('veh'), isEmpty);
     });
 
+    test('a walk killed mid-recording is deleted as slow (L-121)', () async {
+      // 155 m net, past the displacement arm, every point at 4 km/h. Recovery
+      // asks the same rule as a live ending, on the same evidence.
+      final tripId = await insertActiveTrip();
+      await insertPoints(tripId, count: 15, speed: 1.1);
+
+      await recovery.recoverInterruptedTrips();
+
+      expect(await repository.getTripById(tripId), isNull);
+      final ending = sink.fieldsOf('trip').single;
+      expect(ending['a'], 'discard');
+      expect(ending['why'], 'slow');
+      expect(ending['vmf'], 15);
+      expect(ending['cfx'], 0);
+    });
+
     test('a deleted interrupted trip is journalled as a discard', () async {
       final tripId = await insertActiveTrip();
       await insertPoints(tripId, count: 1);
@@ -379,11 +395,21 @@ void main() {
       // keeping (L-095). The gap rule and the discard rule answer different
       // questions.
       expect(
-        rebuilt.isRideWorthKeeping(2, netDisplacementMeters: 22.2),
+        rebuilt.isRideWorthKeeping(
+          2,
+          netDisplacementMeters: 22.2,
+          measuredFixes: 0,
+          cyclingFixes: 0,
+        ),
         isFalse,
       );
       expect(
-        rebuilt.discardReason(2, netDisplacementMeters: 22.2),
+        rebuilt.discardReason(
+          2,
+          netDisplacementMeters: 22.2,
+          measuredFixes: 0,
+          cyclingFixes: 0,
+        ),
         equals('still'),
       );
       // The same recording, had it actually gone somewhere, is kept.
@@ -391,6 +417,8 @@ void main() {
         rebuilt.isRideWorthKeeping(
           2,
           netDisplacementMeters: AppConstants.minTripNetDisplacementMeters + 1,
+          measuredFixes: 0,
+          cyclingFixes: 0,
         ),
         isTrue,
       );
@@ -439,7 +467,12 @@ void main() {
       expect(rebuilt.duration, equals(0));
       expect(rebuilt.pauseDuration, equals(20));
       expect(
-        rebuilt.isRideWorthKeeping(2, netDisplacementMeters: 22.2),
+        rebuilt.isRideWorthKeeping(
+          2,
+          netDisplacementMeters: 22.2,
+          measuredFixes: 0,
+          cyclingFixes: 0,
+        ),
         isFalse,
       );
     });

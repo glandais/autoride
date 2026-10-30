@@ -532,6 +532,8 @@ class TripRecorderService extends _$TripRecorderService {
     final discardReason = candidate.discardReason(
       _routePointsRecorded,
       netDisplacementMeters: netDisplacement,
+      measuredFixes: _vehicleWatch.measuredFixes,
+      cyclingFixes: _vehicleWatch.cyclingFixes,
     );
     _lastDiscardReason = discardReason;
     final discarded = discardReason != null;
@@ -554,7 +556,7 @@ class TripRecorderService extends _$TripRecorderService {
         // `n` 0 is L-081's case, one with points is a rider who really did go
         // nowhere.
         'n': _routePointsRecorded,
-        // Which arm of `Trip.discardReason` fired — dur|pts|still — and the
+        // Which arm of `Trip.discardReason` fired — dur|pts|slow|still — and the
         // net displacement it was answered with. A `still` discard is the only
         // one `dist`, `dur` and `n` cannot be read off (L-095). There is no
         // `vehicle` arm since T053 (L-106).
@@ -566,6 +568,9 @@ class TripRecorderService extends _$TripRecorderService {
         // -flagged.
         'vfx': _vehicleWatch.vehicleFixes,
         'vmf': _vehicleWatch.measuredFixes,
+        // Measured fixes at cycling speed: with `vmf`, what the `slow` arm
+        // turns on (L-121).
+        'cfx': _vehicleWatch.cyclingFixes,
 
         'pts': flushed ? null : _routePointBuffer.length,
       },
@@ -597,7 +602,9 @@ class TripRecorderService extends _$TripRecorderService {
         'Discarding trip ${candidate.id} ($discardReason): '
         '${candidate.duration}s / $_routePointsRecorded point(s) / '
         '${netDisplacement.toStringAsFixed(0)} m net at '
-        '${candidate.avgSpeed?.toStringAsFixed(1) ?? '-'} km/h, against a '
+        '${candidate.avgSpeed?.toStringAsFixed(1) ?? '-'} km/h / '
+        '${_vehicleWatch.cyclingFixes} of ${_vehicleWatch.measuredFixes} '
+        'measured fixes at cycling speed, against a '
         '${AppConstants.minTripDurationSeconds}s, '
         '${AppConstants.minTripRoutePoints}-point and '
         '${AppConstants.minTripNetDisplacementMeters.toStringAsFixed(0)} m / '
@@ -727,6 +734,11 @@ class TripRecorderService extends _$TripRecorderService {
 
     DateTime? firstKept;
     for (final location in ordered) {
+      // The prefix is speed evidence like any live fix, and on a late start it
+      // is all of it: on 2026-10-28 two drives were confirmed only once the
+      // car had parked, the whole of each lay in the prefix, and both reached
+      // History without the badge (L-122).
+      _watchForVehicle(location);
       if (_recordLocation(location)) {
         firstKept ??= location.timestamp;
       }

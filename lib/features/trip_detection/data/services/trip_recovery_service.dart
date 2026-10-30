@@ -106,6 +106,8 @@ class TripRecoveryService {
         final reason = recovered?.discardReason(
           points.length,
           netDisplacementMeters: netDisplacement,
+          measuredFixes: vehicle.measuredFixes,
+          cyclingFixes: vehicle.cyclingFixes,
         );
         if (recovered == null || reason != null) {
           await _repository.deleteTrip(tripId);
@@ -182,6 +184,7 @@ class TripRecoveryService {
         'net': netDisplacement,
         'vfx': vehicle.vehicleFixes,
         'vmf': vehicle.measuredFixes,
+        'cfx': vehicle.cyclingFixes,
         'rec': true,
       },
       critical: true,

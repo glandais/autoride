@@ -60,7 +60,7 @@ class GpsSpeedEstimator {
     final derived = _derivedSpeed(previous, fix, maxGap);
     if (derived == null) return fix;
 
-    return fix.copyWith(speed: derived);
+    return fix.copyWith(speed: derived, speedDerived: true);
   }
 
   /// Speed in m/s implied by the move from [previous] to [current], or null
