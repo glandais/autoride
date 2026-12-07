@@ -32,20 +32,31 @@ void main() {
       ),
     );
 
-    expect(find.byType(RichAttributionWidget), findsOneWidget);
-    // flutter_map prefixes the source with '©'.
-    expect(find.textContaining('OpenStreetMap contributors'), findsOneWidget);
+    final credit = find.text('© OpenStreetMap contributors');
+    expect(credit, findsOneWidget);
 
     // The credit has to link back to the OSM copyright page; the tap itself
     // hands off to the browser, which a widget test cannot follow.
-    // `RichAttributionWidget` adds its own "Made with 'flutter_map'" source, so
-    // the OSM one is picked by its text.
-    final source = tester.widget<TextSourceAttribution>(
-      find.byWidgetPredicate(
-        (w) => w is TextSourceAttribution && w.text.contains('OpenStreetMap'),
+    final link = tester.widget<GestureDetector>(
+      find.ancestor(of: credit, matching: find.byType(GestureDetector)).first,
+    );
+    expect(link.onTap, isNotNull);
+
+    // It minimizes on its own, and the info button brings it back.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(credit, findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ExpandableAttributionLayer),
+        matching: find.byType(GestureDetector),
       ),
     );
-    expect(source.onTap, isNotNull);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(credit, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
