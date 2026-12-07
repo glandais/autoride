@@ -17,7 +17,7 @@ dependencies:
     sdk: flutter
   flutter_background_service: ^5.0.0  # Background task execution
   flutter_local_notifications: ^23.0.4  # Local and foreground notifications
-  flutter_map: ^8.3.2            # Map rendering with OpenStreetMap
+  flutter_map: ^8.4.0            # Map rendering with OpenStreetMap
   flutter_riverpod: ^3.4.3       # State management with code generation
   freezed_annotation: ^3.0.0     # Immutable models
   geolocator: ^14.1.2            # GPS location tracking
@@ -58,7 +58,7 @@ dev_dependencies:
 
   # Testing seam: the plugin's own platform interface, swapped for a fake in
   # PermissionHandlerService's tests (permission_handler does not re-export it).
-  permission_handler_platform_interface: ^4.4.1
+  permission_handler_platform_interface: ^4.5.0
 
   plugin_platform_interface: ^2.1.8
 
