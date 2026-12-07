@@ -7,7 +7,7 @@
 | File | Required by Play | Spec | Status |
 |---|---|---|---|
 | `icon.png` | yes | 512×512 PNG, 32-bit | ✅ generated from `assets/icon/icon-1024.png` (T036) |
-| `featureGraphic.png` | yes | 1024×500 PNG or JPEG, no alpha | ❌ missing — must be designed |
+| `featureGraphic.png` | yes | 1024×500 PNG or JPEG, no alpha | ✅ composed from `assets/icon/icon-foreground.png` + Avenir Next (2026-12-01), uploaded to Play |
 | `phoneScreenshots/*.png` | yes, min 2 | 16:9 or 9:16, 320–3840 px per side | ❌ missing — capture on a device |
 
 Regenerate the icon after any change to the source asset:
