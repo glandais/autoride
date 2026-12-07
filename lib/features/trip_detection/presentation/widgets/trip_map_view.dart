@@ -3,9 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:autoride/features/trip_detection/domain/models/trip.dart';
 import 'package:autoride/features/trip_detection/domain/models/location_data.dart';
-import 'package:autoride/core/constants/app_constants.dart';
 import 'package:autoride/core/theme/app_colors.dart';
-import 'package:autoride/core/utils/legal_links.dart';
+import 'package:autoride/shared/widgets/osm_attribution.dart';
 
 /// Map view widget for displaying trip route and current location
 ///
@@ -170,15 +169,7 @@ class _TripMapViewState extends State<TripMapView> {
           ),
 
         // OSM attribution (required)
-        RichAttributionWidget(
-          alignment: AttributionAlignment.bottomLeft,
-          attributions: [
-            TextSourceAttribution(
-              'OpenStreetMap contributors',
-              onTap: () => openLegalUrl(context, AppConstants.osmCopyrightUrl),
-            ),
-          ],
-        ),
+        const OsmAttribution(),
       ],
     );
   }
